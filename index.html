@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tajný Ježíšek</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="countdown" id="countdown" aria-live="polite">
+    <div class="countdown__box">
+      <span class="countdown__num" id="cd-days">00</span>
+      <span class="countdown__label">Dní</span>
+    </div>
+    <div class="countdown__box">
+      <span class="countdown__num" id="cd-hours">00</span>
+      <span class="countdown__label">Hodin</span>
+    </div>
+    <div class="countdown__box">
+      <span class="countdown__num" id="cd-minutes">00</span>
+      <span class="countdown__label">Minut</span>
+    </div>
+  </div>
+<main class="container">
+  <section class="card" aria-labelledby="heading-participants">
+    <h2 id="heading-participants">1. Účastníci </h2>
+    <p class="card__desc">Přidej alespoň 3 osoby. Seznam se automaticky ukládá v prohlížeči.</p>
+
+    <form id="form-participant" class="inline-form">
+      <input 
+        type="text" 
+        id="input-name" 
+        placeholder="Zadej jméno " 
+        maxlength="40" 
+        required
+      >
+      <button type="submit" class="btn btn--primary">Přidat</button>
+    </form>
+
+    <p id="msg-participant" class="feedback" role="alert"></p>
+
+    <ul id="list-participants" class="tag-list" aria-label="Seznam účastníků"></ul>
+  </section>
+  <section class="card" aria-labelledby="heading-exclusions">
+  <h2 id="heading-exclusions">2. Výjimky</h2>
+  <p class="card__desc">Volitelně nastav, kdo koho nesmí vylosovat (např. partneři).</p>
+
+  <form id="form-exclusion" class="exclusion-form">
+    <div class="select-group">
+      <select id="select-giver" aria-label="Kdo daruje" required>
+        <option value="">Kdo daruje...</option>
+      </select>
+
+      <span class="arrow">nesmí vylosovat</span>
+
+      <select id="select-receiver" aria-label="Koho nesmí vylosovat" required>
+        <option value="">Koho...</option>
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn--secondary">Přidat výjimku</button>
+  </form>
+
+  <p id="msg-exclusion" class="feedback" role="alert"></p>
+
+  <ul id="list-exclusions" class="exclusion-list" aria-label="Seznam výjimek"></ul>
+</section>
+
+</main>
+
+  <script src="script.js"></script>
+
+  
+</body>
+</html>
