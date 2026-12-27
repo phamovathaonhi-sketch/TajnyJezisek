@@ -4,12 +4,17 @@
   const STORAGE_KEYS = {
     PARTICIPANTS: "tajny_jezisek_ucastnici",
     EXCLUSIONS: "tajny_jezisek_vyjimky",
-    PAIRS: "tajny_jezisek_vysledky"
+    PAIRS: "tajny_jezisek_vysledky",
+    REVEALED: "tajny_jezisek_odhaleno"
   };
 
   let participants = loadFromStorage(STORAGE_KEYS.PARTICIPANTS, []);
   let exclusions = loadFromStorage(STORAGE_KEYS.EXCLUSIONS, []);
   let drawnPairs = loadFromStorage(STORAGE_KEYS.PAIRS, null);
+  let revealedUsers = loadFromStorage(STORAGE_KEYS.REVEALED, []);
+
+  let pendingGiver = null;
+  let activeGiver = null;
 
   const formParticipant = document.getElementById("form-participant");
   const inputName = document.getElementById("input-name");
@@ -23,28 +28,32 @@
   const msgExclusion = document.getElementById("msg-exclusion");
 
   const btnDraw = document.getElementById("btn-draw");
-  const btnResetAll = document.getElementById("btn-reset-all");
   const msgDraw = document.getElementById("msg-draw");
 
+  // Prvky pro bezpečné odhalení
   const revealArea = document.getElementById("reveal-area");
-  const selectViewer = document.getElementById("select-viewer");
-  const btnReveal = document.getElementById("btn-reveal");
+  const selectRevealUser = document.getElementById("select-reveal-user");
+  const btnConfirmStep = document.getElementById("btn-confirm-step");
+
+  const confirmCard = document.getElementById("confirm-card");
+  const confirmUserName = document.getElementById("confirm-user-name");
+  const btnShowGift = document.getElementById("btn-show-gift");
+  const btnCancelConfirm = document.getElementById("btn-cancel-confirm");
 
   const giftCard = document.getElementById("gift-card");
-  const cardGiverName = document.getElementById("card-giver-name");
-  const cardReceiverName = document.getElementById("card-receiver-name");
-  const btnCopy = document.getElementById("btn-copy");
-  const btnHide = document.getElementById("btn-hide");
+  const giftGiverName = document.getElementById("gift-giver-name");
+  const giftReceiverName = document.getElementById("gift-receiver-name");
+  const btnCopyMsg = document.getElementById("btn-copy-msg");
+  const btnHideGift = document.getElementById("btn-hide-gift");
   const msgCopy = document.getElementById("msg-copy");
 
-  // 1. ODPOČET DO 24. 12. 2026 V 18:00 (DNY, HODINY, MINUTY, SEKUNDY)
+  // 1. ODPOČET DO 24. 12. 2026 V 18:00
   function initCountdown() {
     const targetTime = new Date("2026-12-24T18:00:00+01:00").getTime();
     const container = document.getElementById("countdown");
     const elDays = document.getElementById("cd-days");
     const elHours = document.getElementById("cd-hours");
     const elMinutes = document.getElementById("cd-minutes");
-    const elSeconds = document.getElementById("cd-seconds");
 
     if (!container) return;
 
@@ -55,7 +64,7 @@
     function tick() {
       const diff = targetTime - Date.now();
       if (diff <= 0) {
-        container.innerHTML = '<div class="countdown__ended">🎄 Štědrý večer je tady! Čas rozbalovat dárky!</div>';
+        container.innerHTML = '<div class="countdown__ended"> Štědrý večer je tady! Čas rozbalovat dárky!</div>';
         clearInterval(intervalId);
         return;
       }
@@ -63,12 +72,10 @@
       const days = Math.floor(diff / (1000 * 60 * 60 * 24));
       const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
       const minutes = Math.floor((diff / (1000 * 60)) % 60);
-      const seconds = Math.floor((diff / 1000) % 60);
 
       if (elDays) elDays.textContent = days;
       if (elHours) elHours.textContent = pad(hours);
       if (elMinutes) elMinutes.textContent = pad(minutes);
-      if (elSeconds) elSeconds.textContent = pad(seconds);
     }
 
     tick();
@@ -89,6 +96,7 @@
     try {
       localStorage.setItem(STORAGE_KEYS.PARTICIPANTS, JSON.stringify(participants));
       localStorage.setItem(STORAGE_KEYS.EXCLUSIONS, JSON.stringify(exclusions));
+      localStorage.setItem(STORAGE_KEYS.REVEALED, JSON.stringify(revealedUsers));
       if (drawnPairs) {
         localStorage.setItem(STORAGE_KEYS.PAIRS, JSON.stringify(drawnPairs));
       } else {
@@ -105,10 +113,22 @@
     if (msgCopy) msgCopy.textContent = "";
   }
 
+  function resetCardsUI() {
+    pendingGiver = null;
+    activeGiver = null;
+    if (confirmUserName) confirmUserName.textContent = "";
+    if (giftGiverName) giftGiverName.textContent = "";
+    if (giftReceiverName) giftReceiverName.textContent = "";
+    if (msgCopy) msgCopy.textContent = "";
+    if (confirmCard) confirmCard.classList.add("hidden");
+    if (giftCard) giftCard.classList.add("hidden");
+  }
+
   function invalidateDraw(reason) {
     if (drawnPairs) {
       drawnPairs = null;
-      if (giftCard) giftCard.classList.add("hidden");
+      revealedUsers = [];
+      resetCardsUI();
       if (msgDraw) {
         msgDraw.classList.remove("feedback--success");
         msgDraw.textContent = reason;
@@ -136,7 +156,7 @@
 
       participants.push(name);
       inputName.value = "";
-      invalidateDraw("Seznam účastníků se změnil. Spusť prosím losování znovu.");
+      invalidateDraw("Seznam účastníků se změnil. Spusť losování znovu.");
       saveState();
       renderAll();
     });
@@ -155,7 +175,6 @@
     renderAll();
   }
 
-  // 3. SPRÁVA VÝJIMEK
   if (formExclusion) {
     formExclusion.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -200,7 +219,6 @@
     renderAll();
   }
 
-  // 4. ALGORITMUS LOSOVÁNÍ DVOJIC
   function generateSecretSantaPairs(names, blockedRules) {
     const blockedSet = new Set(
       blockedRules.map(function (r) {
@@ -209,6 +227,8 @@
     );
     const result = {};
     const usedReceivers = new Set();
+    let steps = 0;
+    const MAX_STEPS = 50000;
 
     function shuffle(arr) {
       const copy = arr.slice();
@@ -222,6 +242,7 @@
     }
 
     function backtrack(index) {
+      if (steps++ > MAX_STEPS) return false;
       if (index === names.length) return true;
 
       const giver = names[index];
@@ -251,100 +272,135 @@
   if (btnDraw) {
     btnDraw.addEventListener("click", function () {
       clearFeedback();
-      if (giftCard) giftCard.classList.add("hidden");
 
       if (participants.length < 3) {
-        msgDraw.classList.remove("feedback--success");
-        msgDraw.textContent = "Pro losování potřebuješ alespoň 3 účastníky.";
+        if (msgDraw) {
+          msgDraw.classList.remove("feedback--success");
+          msgDraw.textContent = "Pro losování potřebuješ alespoň 3 účastníky.";
+        }
         return;
+      }
+
+      if (drawnPairs && revealedUsers.length > 0) {
+        const ok = confirm("Někteří účastníci si už svůj los zobrazili. Opravdu chceš losovat znovu od začátku?");
+        if (!ok) return;
       }
 
       const pairs = generateSecretSantaPairs(participants, exclusions);
       if (!pairs) {
-        msgDraw.classList.remove("feedback--success");
-        msgDraw.textContent = "Pro zadané výjimky neexistuje platné rozlosování. Zkus některou výjimku odebrat.";
+        if (msgDraw) {
+          msgDraw.classList.remove("feedback--success");
+          msgDraw.textContent = "Pro zadané výjimky neexistuje platné rozlosování. Zkus některou výjimku odebrat.";
+        }
         return;
       }
 
       drawnPairs = pairs;
+      revealedUsers = [];
+      resetCardsUI();
       saveState();
       renderAll();
 
-      msgDraw.classList.add("feedback--success");
-      msgDraw.textContent = "✅ Dvojice byly úspěšně vylosovány! Každý se teď může tajně podívat na svůj los.";
+      if (msgDraw) {
+        msgDraw.classList.add("feedback--success");
+        msgDraw.textContent = "Losování je hotové! Teď si každý může v soukromí zobrazit svůj výsledek.";
+      }
     });
   }
 
-  if (btnResetAll) {
-    btnResetAll.addEventListener("click", function () {
-      if (!confirm("Opravdu chceš smazat všechny účastníky, výjimky i výsledky losování?")) return;
-      participants = [];
-      exclusions = [];
-      drawnPairs = null;
-      if (msgDraw) msgDraw.textContent = "";
-      if (giftCard) giftCard.classList.add("hidden");
+  // 5. BEZPEČNÉ ODHALENÍ PO JEDNOM (VÝBĚR -> POTVRZENÍ -> KARTIČKA -> SKRYTÍ)
+  if (btnConfirmStep) {
+    btnConfirmStep.addEventListener("click", function () {
       clearFeedback();
-      saveState();
-      renderAll();
-    });
-  }
+      if (!drawnPairs) return;
 
-  // 5. BEZPEČNÉ ODHALENÍ A KOPÍROVÁNÍ VZKAZU
-  if (btnReveal) {
-    btnReveal.addEventListener("click", function () {
-      if (msgCopy) msgCopy.textContent = "";
-      const viewer = selectViewer.value;
-      if (!viewer || !drawnPairs || !drawnPairs[viewer]) return;
-
-      cardGiverName.textContent = viewer;
-      cardReceiverName.textContent = drawnPairs[viewer];
-      giftCard.classList.remove("hidden");
-    });
-  }
-
-  if (btnHide) {
-    btnHide.addEventListener("click", function () {
-      giftCard.classList.add("hidden");
-      cardGiverName.textContent = "";
-      cardReceiverName.textContent = "";
-      selectViewer.value = "";
-      if (msgCopy) msgCopy.textContent = "";
-    });
-  }
-
-  if (btnCopy) {
-    btnCopy.addEventListener("click", function () {
-      const giver = cardGiverName.textContent;
-      const receiver = cardReceiverName.textContent;
-      if (!giver || !receiver) return;
-const secretText = "🎄 Tajný Ježíšek 2026 (" + giver + "): Dárek pořizuješ pro -> " + receiver + ". Nikomu to neprozraď!";
+      const selectedUser = selectRevealUser.value;
+      if (!selectedUser) {
+if (msgDraw) {
+msgDraw.classList.remove("feedback--success");
+msgDraw.textContent = "Nejdříve vyber své jméno ze seznamu.";
+}
+return;
+}
+if (revealedUsers.includes(selectedUser)) {
+if (msgDraw) {
+msgDraw.classList.remove("feedback--success");
+msgDraw.textContent = "Tento účastník si už svůj los zobrazil.";
+}
+return;
+}
+pendingGiver = selectedUser;
+confirmUserName.textContent = selectedUser;
+revealArea.classList.add("hidden");
+confirmCard.classList.remove("hidden");
+if (msgDraw) msgDraw.textContent = "";
+});
+}
+if (btnCancelConfirm) {
+btnCancelConfirm.addEventListener("click", function () {
+resetCardsUI();
+renderAll();
+});
+}
+if (btnShowGift) {
+btnShowGift.addEventListener("click", function () {
+clearFeedback();
+if (!drawnPairs || !pendingGiver) return;
+const receiver = drawnPairs[pendingGiver];
+if (!receiver) return;
+activeGiver = pendingGiver;
+pendingGiver = null;
+giftGiverName.textContent = activeGiver;
+giftReceiverName.textContent = receiver;
+confirmCard.classList.add("hidden");
+giftCard.classList.remove("hidden");
+});
+}
+if (btnCopyMsg) {
+btnCopyMsg.addEventListener("click", function () {
+if (!activeGiver || !drawnPairs) return;
+const receiver = drawnPairs[activeGiver];
+const text = " Tajný Ježíšek (" + activeGiver + "): Letos kupuji dárek pro " + receiver + "!";
 if (navigator.clipboard && navigator.clipboard.writeText) {
-navigator.clipboard.writeText(secretText).then(function () {
-msgCopy.textContent = "Vzkaz byl zkopírován do schránky!";
+navigator.clipboard.writeText(text).then(function () {
+msgCopy.textContent = "Zkopírováno do schránky!";
 }).catch(function () {
-fallbackCopy(secretText);
+fallbackCopy(text);
 });
 } else {
-fallbackCopy(secretText);
+fallbackCopy(text);
 }
 });
 }
 function fallbackCopy(text) {
-const textarea = document.createElement("textarea");
-textarea.value = text;
-textarea.style.position = "fixed";
-textarea.style.opacity = "0";
-document.body.appendChild(textarea);
-textarea.select();
-try {
+const tempInput = document.createElement("textarea");
+tempInput.value = text;
+document.body.appendChild(tempInput);
+tempInput.select();
 document.execCommand("copy");
-msgCopy.textContent = "Vzkaz byl zkopírován do schránky!";
-} catch (e) {
-msgCopy.textContent = "Kopírování se nezdařilo, opiš si jméno ručně.";
+document.body.removeChild(tempInput);
+msgCopy.textContent = "Zkopírováno do schránky!";
 }
-document.body.removeChild(textarea);
+if (btnHideGift) {
+btnHideGift.addEventListener("click", function () {
+if (activeGiver && !revealedUsers.includes(activeGiver)) {
+revealedUsers.push(activeGiver);
 }
-// VYKRESLENÍ CELÉHO ROZHRANÍ
+// Okamžité vymazání jména z DOM před přepnutím pohledu
+resetCardsUI();
+saveState();
+renderAll();
+if (msgDraw) {
+msgDraw.classList.add("feedback--success");
+if (revealedUsers.length === participants.length) {
+msgDraw.textContent = "🎉 Hotovo! Všichni účastníci si už svůj los zobrazili.";
+} else {
+msgDraw.textContent = "Výsledek byl skryt. Předávej zařízení dalšímu člověku.";
+}
+}
+});
+}
+// 6. VYKRESLENÍ UI
 function renderAll() {
 if (listParticipants) {
 listParticipants.innerHTML = "";
@@ -380,13 +436,6 @@ selectReceiver.add(new Option(name, name));
 if (participants.includes(prevGiver)) selectGiver.value = prevGiver;
 if (participants.includes(prevReceiver)) selectReceiver.value = prevReceiver;
 }
-if (selectViewer) {
-selectViewer.length = 0;
-selectViewer.add(new Option("-- Vyber své jméno --", ""));
-participants.forEach(function (name) {
-selectViewer.add(new Option(name, name));
-});
-}
 if (listExclusions) {
 listExclusions.innerHTML = "";
 exclusions.forEach(function (ex, index) {
@@ -407,20 +456,26 @@ li.appendChild(btn);
 listExclusions.appendChild(li);
 });
 }
-if (revealArea) {
+// Aktualizace rozbalovacího seznamu pro odhalení
+if (revealArea && selectRevealUser) {
 if (drawnPairs && participants.length >= 3) {
+if (!pendingGiver && !activeGiver) {
 revealArea.classList.remove("hidden");
+}
+selectRevealUser.length = 0;
+selectRevealUser.add(new Option("Vyber své jméno...", ""));
+participants.forEach(function (name) {
+const isDone = revealedUsers.includes(name);
+const opt = new Option(isDone ? name + " (už odhaleno ✓)" : name, name);
+opt.disabled = isDone;
+selectRevealUser.add(opt);
+});
 } else {
 revealArea.classList.add("hidden");
-if (giftCard) giftCard.classList.add("hidden");
 }
 }
 }
 // SPUŠTĚNÍ PŘI NAČTENÍ STRÁNKY
 initCountdown();
 renderAll();
-if (drawnPairs && msgDraw) {
-msgDraw.classList.add("feedback--success");
-msgDraw.textContent = "Načteno předchozí losování z paměti prohlížeče.";
-}
 })();

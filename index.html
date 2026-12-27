@@ -22,55 +22,131 @@
       <span class="countdown__label">Minut</span>
     </div>
   </div>
-<main class="container">
-  <section class="card" aria-labelledby="heading-participants">
-    <h2 id="heading-participants">1. Účastníci </h2>
-    <p class="card__desc">Přidej alespoň 3 osoby. Seznam se automaticky ukládá v prohlížeči.</p>
 
-    <form id="form-participant" class="inline-form">
-      <input 
-        type="text" 
-        id="input-name" 
-        placeholder="Zadej jméno " 
-        maxlength="40" 
-        required
-      >
-      <button type="submit" class="btn btn--primary">Přidat</button>
-    </form>
+  <main class="container">
+    <!-- 1. ÚČASTNÍCI -->
+    <section class="card" aria-labelledby="heading-participants">
+      <h2 id="heading-participants">1. Účastníci</h2>
+      <p class="card__desc">Přidej alespoň 3 osoby. Seznam se automaticky ukládá v prohlížeči.</p>
 
-    <p id="msg-participant" class="feedback" role="alert"></p>
+      <form id="form-participant" class="inline-form">
+        <input 
+          type="text" 
+          id="input-name" 
+          placeholder="Zadej jméno" 
+          maxlength="40" 
+          required
+        >
+        <button type="submit" class="btn btn--primary">Přidat</button>
+      </form>
 
-    <ul id="list-participants" class="tag-list" aria-label="Seznam účastníků"></ul>
-  </section>
-  <section class="card" aria-labelledby="heading-exclusions">
-  <h2 id="heading-exclusions">2. Výjimky</h2>
-  <p class="card__desc">Volitelně nastav, kdo koho nesmí vylosovat (např. partneři).</p>
+      <p id="msg-participant" class="feedback" role="alert"></p>
 
-  <form id="form-exclusion" class="exclusion-form">
-    <div class="select-group">
-      <select id="select-giver" aria-label="Kdo daruje" required>
-        <option value="">Kdo daruje...</option>
-      </select>
+      <ul id="list-participants" class="tag-list" aria-label="Seznam účastníků"></ul>
+    </section>
 
-      <span class="arrow">nesmí vylosovat</span>
+    <!-- 2. VÝJIMKY -->
+    <section class="card" aria-labelledby="heading-exclusions">
+      <h2 id="heading-exclusions">2. Výjimky</h2>
+      <p class="card__desc">Volitelně nastav, kdo koho nesmí vylosovat (např. partneři).</p>
 
-      <select id="select-receiver" aria-label="Koho nesmí vylosovat" required>
-        <option value="">Koho...</option>
-      </select>
-    </div>
+      <form id="form-exclusion" class="exclusion-form">
+        <div class="select-group">
+          <select id="select-giver" aria-label="Kdo daruje" required>
+            <option value="">Kdo daruje...</option>
+          </select>
 
-    <button type="submit" class="btn btn--secondary">Přidat výjimku</button>
-  </form>
+          <span class="arrow">nesmí vylosovat</span>
 
-  <p id="msg-exclusion" class="feedback" role="alert"></p>
+          <select id="select-receiver" aria-label="Koho nesmí vylosovat" required>
+            <option value="">Koho...</option>
+          </select>
+        </div>
 
-  <ul id="list-exclusions" class="exclusion-list" aria-label="Seznam výjimek"></ul>
-</section>
+        <button type="submit" class="btn btn--secondary">Přidat výjimku</button>
+      </form>
 
-</main>
+      <p id="msg-exclusion" class="feedback" role="alert"></p>
+
+      <ul id="list-exclusions" class="exclusion-list" aria-label="Seznam výjimek"></ul>
+    </section>
+
+    <!-- 3. LOSOVÁNÍ A BEZPEČNÉ ODHALENÍ -->
+    <section class="card" aria-labelledby="heading-draw">
+      <h2 id="heading-draw">3. Losování a odhalení</h2>
+      <p class="card__desc">Spusť losování a pak si každý v soukromí vybere své jméno.</p>
+
+      <div class="draw-actions">
+        <button type="button" id="btn-draw" class="btn btn--gold"> Vylosovat dvojice</button>
+      </div>
+
+      <p id="msg-draw" class="feedback" role="alert"></p>
+
+      <!-- KROK A: Výběr vlastního jména -->
+      <div id="reveal-area" class="hidden">
+        <hr class="divider">
+        <label for="select-reveal-user" class="reveal-label">
+          Vyber <strong>své jméno</strong> (ostatní se teď nedívají!):
+        </label>
+        <div class="inline-form">
+          <select id="select-reveal-user" class="form-select">
+            <option value="">Vyber své jméno...</option>
+          </select>
+          <button type="button" id="btn-confirm-step" class="btn btn--primary">Pokračovat</button>
+        </div>
+      </div>
+
+      <!-- KROK B: Bezpečnostní mezikrok proti překliknutí -->
+      <div id="confirm-card" class="gift-card hidden" aria-live="polite">
+        <p class="gift-card__intro">Chystáš se zobrazit tajný los pro účastníka:</p>
+        <div id="confirm-user-name" class="gift-card__receiver"></div>
+        <p class="card__desc">Jsi to opravdu ty?</p>
+        <div class="gift-card__actions">
+          <button type="button" id="btn-show-gift" class="btn btn--primary">Ano, ukázat los</button>
+          <button type="button" id="btn-cancel-confirm" class="btn btn--secondary">Zpět na výběr</button>
+        </div>
+      </div>
+
+      <!-- KROK C: Samostatná dárková kartička -->
+      <div id="gift-card" class="gift-card hidden" aria-live="polite">
+        <p class="gift-card__intro">Ahoj <strong id="gift-giver-name"></strong>, dárek letos kupuješ pro:</p>
+        <div id="gift-receiver-name" class="gift-card__receiver"></div>
+        
+        <div class="gift-card__actions">
+          <button type="button" id="btn-copy-msg" class="btn btn--secondary"> Zkopírovat krátký vzkaz</button>
+          <button type="button" id="btn-hide-gift" class="btn btn--primary"> Skrýt a předat dál</button>
+        </div>
+        <p id="msg-copy" class="feedback feedback--success"></p>
+      </div>
+    </section>
+        <!-- PRAVIDLA VÝMĚNY DÁRKŮ -->
+    <section class="card rules-card" aria-labelledby="heading-rules">
+      <h2 id="heading-rules"> Pravidla Tajného Ježíška</h2>
+      
+      <p class="rules-text">
+        Princip Tajného Ježíška je jednoduchý: každý účastník losování se stává tajným dárcem pro jednoho dalšího člověka ze skupiny. Nikdo nemůže vylosovat sám sebe a v nastavení výše lze navíc ošetřit, aby si dárky nekupovali například partneři nebo sourozenci, kteří si nadělují i mimo tuto hru.
+      </p>
+
+      <p class="rules-text">
+        Po spuštění losování si každý v soukromí vybere své jméno ze seznamu a zobrazí si svou dárkovou kartičku. Jméno vylosovaného obdarovaného je přísně tajné – nikomu ho neprozrazuj, ať nezkazíš vánoční překvapení. Pro jistotu si můžeš zkopírovat připravený vzkaz a uložit si ho třeba do poznámek v telefonu.
+      </p>
+
+      <p class="rules-text">
+        Před samotným nákupem se společně domluvte na maximálním cenovém limitu dárku, aby měli všichni stejné podmínky a nikdo se necítil trapně. Dárek pak nezapomeň pečlivě zabalit a opatřit jmenovkou příjemce, nikoliv však svým jménem – kdo je Tajným Ježíškem, se odhalí až při společném rozbalování pod stromečkem.
+      </p>
+    </section>
+
+
+  </main>
+   <footer class="site-footer">
+    <p>
+      Vytvořila <strong>Thao Nhi Pham</strong> &copy; 2026
+    </p>
+    <p class="site-footer__meta">
+      Vytvořeno s pomocí AI modelu <strong>Google Gemini</strong> &bull; Přibližný počet promptů: <strong>25</strong>
+    </p>
+  </footer>
 
   <script src="script.js"></script>
-
-  
 </body>
 </html>
